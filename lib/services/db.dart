@@ -60,9 +60,9 @@ String errorText(Object e) {
       case '23514':
         return 'Une valeur saisie n\'est pas valide.';
       case '42501':
-        return 'Accès refusé. Reconnectez-vous.';
+        return 'Accès refusé : ${e.message}';
     }
-    return e.message;
+    return '${e.message}${e.code == null ? '' : ' (${e.code})'}';
   }
   if (e is AuthException) {
     if (e.message.toLowerCase().contains('invalid login')) {
