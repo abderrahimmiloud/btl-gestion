@@ -1,4 +1,4 @@
-name: Construire l'application
+name: Construire les applications
 
 on:
   push:
@@ -7,10 +7,20 @@ on:
 
 jobs:
   # ------------------------------------------------------------------
-  #  Android : BTL-Gestion.apk
+  #  Android : un APK par application
   # ------------------------------------------------------------------
   android:
+    name: Android — ${{ matrix.app.label }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app:
+          - { dir: '.', project: btl_gestion, label: 'BTL Gestion', file: 'BTL-Gestion' }
+          - { dir: 'agence', project: btl_agence, label: 'Born To Leave', file: 'BornToLeave-Gestion' }
+    defaults:
+      run:
+        working-directory: ${{ matrix.app.dir }}
     steps:
       - uses: actions/checkout@v4
 
@@ -25,15 +35,15 @@ jobs:
           cache: true
 
       - name: Créer les fichiers Android et Windows
-        run: flutter create --platforms=android,windows --org dz.btl --project-name btl_gestion .
+        run: flutter create --platforms=android,windows --org dz.btl --project-name ${{ matrix.app.project }} .
 
       - name: Réglages Android
-        run: python3 tool/configure_android.py
+        run: python3 "$GITHUB_WORKSPACE/tool/configure_android.py" "${{ matrix.app.label }}"
 
       - name: Clé de signature fixe (mises à jour sans désinstaller)
         run: |
           mkdir -p ~/.android
-          cp android-signing/debug.keystore ~/.android/debug.keystore
+          cp "$GITHUB_WORKSPACE/android-signing/debug.keystore" ~/.android/debug.keystore
 
       - name: Paquets
         run: flutter pub get
@@ -49,18 +59,30 @@ jobs:
         run: flutter build apk --release
 
       - name: Renommer
-        run: cp build/app/outputs/flutter-apk/app-release.apk BTL-Gestion.apk
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/out/${{ matrix.app.file }}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: BTL-Gestion-Android
-          path: BTL-Gestion.apk
+          name: ${{ matrix.app.file }}-Android
+          path: out/
 
   # ------------------------------------------------------------------
-  #  Windows : installateur BTL-Gestion-Setup.exe + version portable
+  #  Windows : installateur + version portable par application
   # ------------------------------------------------------------------
   windows:
+    name: Windows — ${{ matrix.app.label }}
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app:
+          - { dir: '.', rel: '..', project: btl_gestion, title: 'BTL Gestion', publisher: 'BTL Training Center', file: 'BTL-Gestion', guid: 'F5E43811-1532-4F6C-99AB-66F30C389FFA' }
+          - { dir: 'agence', rel: '..\agence', project: btl_agence, title: 'Born To Leave Gestion', publisher: 'Born To Leave DZ', file: 'BornToLeave-Gestion', guid: 'B3361968-AD88-4A96-9DCB-0F5107A5AF75' }
+    defaults:
+      run:
+        working-directory: ${{ matrix.app.dir }}
     steps:
       - uses: actions/checkout@v4
 
@@ -70,10 +92,10 @@ jobs:
           cache: true
 
       - name: Créer les fichiers Android et Windows
-        run: flutter create --platforms=android,windows --org dz.btl --project-name btl_gestion .
+        run: flutter create --platforms=android,windows --org dz.btl --project-name ${{ matrix.app.project }} .
 
       - name: Réglages Windows
-        run: python tool/configure_windows.py
+        run: python "$env:GITHUB_WORKSPACE\tool\configure_windows.py" "${{ matrix.app.title }}" "${{ matrix.app.publisher }}"
 
       - name: Paquets
         run: flutter pub get
@@ -95,17 +117,25 @@ jobs:
       - name: Version portable (zip)
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath dist\BTL-Gestion-Windows-portable.zip
+          New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE\dist" | Out-Null
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath "$env:GITHUB_WORKSPACE\dist\${{ matrix.app.file }}-Windows-portable.zip"
 
       - name: Installateur (Inno Setup)
         continue-on-error: true
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" tool\installer.iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
+            "/DAppName=${{ matrix.app.title }}" `
+            "/DExeName=${{ matrix.app.project }}.exe" `
+            "/DPublisher=${{ matrix.app.publisher }}" `
+            "/DSrcDir=${{ matrix.app.rel }}\build\windows\x64\runner\Release" `
+            "/DIconFile=${{ matrix.app.rel }}\windows\runner\resources\app_icon.ico" `
+            "/DOutName=${{ matrix.app.file }}-Setup" `
+            "/DAppGuid=${{ matrix.app.guid }}" `
+            "$env:GITHUB_WORKSPACE\tool\installer.iss"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: BTL-Gestion-Windows
+          name: ${{ matrix.app.file }}-Windows
           path: dist/

@@ -1,11 +1,14 @@
 """Réglages Android ajoutés après `flutter create` (utilisé par GitHub Actions).
 
 - permission Internet (Supabase)
-- nom de l'application : « BTL Gestion »
+- nom de l'application (argument 1, par défaut « BTL Gestion »)
 - autorisation d'ouvrir le téléphone, WhatsApp et les liens
 """
 import pathlib
 import re
+import sys
+
+LABEL = sys.argv[1] if len(sys.argv) > 1 else "BTL Gestion"
 
 manifest = pathlib.Path("android/app/src/main/AndroidManifest.xml")
 xml = manifest.read_text(encoding="utf-8")
@@ -17,7 +20,7 @@ if "android.permission.INTERNET" not in xml:
         1,
     )
 
-xml = re.sub(r'android:label="[^"]*"', 'android:label="BTL Gestion"', xml, count=1)
+xml = re.sub(r'android:label="[^"]*"', f'android:label="{LABEL}"', xml, count=1)
 
 intents = """
         <intent>

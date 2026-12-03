@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../services/db.dart';
 import '../services/format.dart';
@@ -94,8 +95,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   String _shortMonth(String? period) {
-    final s = monthLabel(period);
-    return s.length > 3 ? s.substring(0, 3) : s;
+    final d = DateTime.tryParse('${period ?? ''}-01');
+    if (d == null) return '';
+    final s = DateFormat('MMM', 'fr_FR').format(d);
+    return s[0].toUpperCase() + s.substring(1);
   }
 
   String _capitalize(String s) =>
