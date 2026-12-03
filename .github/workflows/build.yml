@@ -1,0 +1,111 @@
+name: Construire l'application
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  # ------------------------------------------------------------------
+  #  Android : BTL-Gestion.apk
+  # ------------------------------------------------------------------
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Créer les fichiers Android et Windows
+        run: flutter create --platforms=android,windows --org dz.btl --project-name btl_gestion .
+
+      - name: Réglages Android
+        run: python3 tool/configure_android.py
+
+      - name: Clé de signature fixe (mises à jour sans désinstaller)
+        run: |
+          mkdir -p ~/.android
+          cp android-signing/debug.keystore ~/.android/debug.keystore
+
+      - name: Paquets
+        run: flutter pub get
+
+      - name: Icône de l'application
+        run: dart run flutter_launcher_icons
+
+      - name: Analyse du code
+        continue-on-error: true
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Construire l'APK
+        run: flutter build apk --release
+
+      - name: Renommer
+        run: cp build/app/outputs/flutter-apk/app-release.apk BTL-Gestion.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BTL-Gestion-Android
+          path: BTL-Gestion.apk
+
+  # ------------------------------------------------------------------
+  #  Windows : installateur BTL-Gestion-Setup.exe + version portable
+  # ------------------------------------------------------------------
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Créer les fichiers Android et Windows
+        run: flutter create --platforms=android,windows --org dz.btl --project-name btl_gestion .
+
+      - name: Réglages Windows
+        run: python tool/configure_windows.py
+
+      - name: Paquets
+        run: flutter pub get
+
+      - name: Icône de l'application
+        run: dart run flutter_launcher_icons
+
+      - name: Construire pour Windows
+        run: flutter build windows --release
+
+      - name: Ajouter les DLL Visual C++ (pour les PC qui ne les ont pas)
+        shell: pwsh
+        run: |
+          $dest = "build\windows\x64\runner\Release"
+          foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
+            Copy-Item "C:\Windows\System32\$dll" $dest -ErrorAction SilentlyContinue
+          }
+
+      - name: Version portable (zip)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath dist\BTL-Gestion-Windows-portable.zip
+
+      - name: Installateur (Inno Setup)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" tool\installer.iss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BTL-Gestion-Windows
+          path: dist/
